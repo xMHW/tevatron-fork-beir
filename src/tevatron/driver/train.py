@@ -84,7 +84,8 @@ def main():
     train_dataset = TrainDataset(data_args, train_dataset.process(), tokenizer)
     if training_args.local_rank == 0:
         print("Loading results from main process")
-        torch.distributed.barrier()
+        if torch.distributed.is_available() and torch.distributed.is_initialized():
+            torch.distributed.barrier()
 
     trainer_cls = GCTrainer if training_args.grad_cache else Trainer
     trainer = trainer_cls(
@@ -99,7 +100,10 @@ def main():
     )
     train_dataset.trainer = trainer
 
-    trainer.train()  # TODO: resume training
+    if training_args.resume_from_checkpoint is not None:
+        trainer.train(resume_from_checkpoint=training_args.resume_from_checkpoint)
+    else:
+        trainer.train()  # TODO: resume training
     trainer.save_model()
     if trainer.is_world_process_zero():
         tokenizer.save_pretrained(training_args.output_dir)

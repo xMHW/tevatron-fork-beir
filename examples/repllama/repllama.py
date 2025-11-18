@@ -104,10 +104,10 @@ class RepLLaMA(EncoderModel):
             **hf_kwargs,
     ):
         config = LoraConfig.from_pretrained(model_name_or_path)
-        base_model = LlamaModel.from_pretrained(config.base_model_name_or_path)
+        base_model = LlamaModel.from_pretrained(config.base_model_name_or_path, device_map="auto")
         if base_model.config.pad_token_id is None:
             base_model.config.pad_token_id = 0
-        hf_model = PeftModel.from_pretrained(base_model, model_name_or_path, config=config, is_trainable=True)
+        hf_model = PeftModel.from_pretrained(base_model, model_name_or_path, config=config, is_trainable=True, device_map="auto")
         hf_model = hf_model.merge_and_unload()
         model = cls(
             lm_q=hf_model,

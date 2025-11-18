@@ -83,6 +83,7 @@ class TrainDataset(Dataset):
 
 
 class EncodeDataset(Dataset):
+    # input_keys = ['docid', 'doctext']
     input_keys = ['text_id', 'text']
 
     def __init__(self, dataset: datasets.Dataset, tokenizer: PreTrainedTokenizer, max_len=128):

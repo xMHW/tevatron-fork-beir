@@ -39,7 +39,7 @@ class DenseModel(EncoderModel):
         if self.pooler is not None:
             p_reps = self.pooler(p=p_hidden)  # D * d
         else:
-            p_reps = p_hidden[:, 0]
+            p_reps = self._pooling(p_hidden, psg['attention_mask'])
         return p_reps
 
     def encode_query(self, qry):
@@ -50,8 +50,27 @@ class DenseModel(EncoderModel):
         if self.pooler is not None:
             q_reps = self.pooler(q=q_hidden)
         else:
-            q_reps = q_hidden[:, 0]
+            q_reps = self._pooling(q_hidden, qry['attention_mask'])
         return q_reps
+
+    def _pooling(self, last_hidden_state, attention_mask):
+        if self.pooling in ['cls', 'first']:
+            reps = last_hidden_state[:, 0]
+        elif self.pooling in ['mean', 'avg', 'average']:
+            masked_hiddens = last_hidden_state.masked_fill(~attention_mask[..., None].bool(), 0.0)
+            reps = masked_hiddens.sum(dim=1) / attention_mask.sum(dim=1)[..., None]
+        elif self.pooling in ['last', 'eos']:
+            left_padding = (attention_mask[:, -1].sum() == attention_mask.shape[0])
+            if left_padding:
+                reps = last_hidden_state[:, -1]
+            else:
+                sequence_lengths = attention_mask.sum(dim=1) - 1
+                batch_size = last_hidden_state.shape[0]
+                reps = last_hidden_state[torch.arange(batch_size, device=last_hidden_state.device), sequence_lengths]
+        else:
+            raise ValueError(f'unknown pooling method: {self.pooling}')
+        return reps
+
 
     def compute_similarity(self, q_reps, p_reps):
         return torch.matmul(q_reps, p_reps.transpose(0, 1))

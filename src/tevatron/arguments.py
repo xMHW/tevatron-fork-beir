@@ -40,6 +40,11 @@ class ModelArguments:
         },
     )
 
+    pooling: str = field(
+        default='cls',
+        metadata={"help": "pooling strategy to get the sentence representation from token embeddings"}
+    )
+
 
 @dataclass
 class DataArguments:
@@ -81,6 +86,12 @@ class DataArguments:
     )
     data_cache_dir: Optional[str] = field(
         default=None, metadata={"help": "Where do you want to store the data downloaded from huggingface"}
+    )
+    corpus_path: str = field(
+        default=None, metadata={"help": "Path to corpus file (json)."}
+    )
+    query_path: str = field(
+        default=None, metadata={"help": "Path to queries file (json)."}
     )
 
     def __post_init__(self):

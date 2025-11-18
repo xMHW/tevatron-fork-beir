@@ -59,13 +59,15 @@ class EncoderModel(nn.Module):
                  lm_p: PreTrainedModel,
                  pooler: nn.Module = None,
                  untie_encoder: bool = False,
-                 negatives_x_device: bool = False
+                 negatives_x_device: bool = False,
+                 pooling: str = 'cls',
                  ):
         super().__init__()
         self.lm_q = lm_q
         self.lm_p = lm_p
         self.pooler = pooler
         self.cross_entropy = nn.CrossEntropyLoss(reduction='mean')
+        self.pooling = pooling
         self.negatives_x_device = negatives_x_device
         self.untie_encoder = untie_encoder
         if self.negatives_x_device:
@@ -195,6 +197,7 @@ class EncoderModel(nn.Module):
     def load(
             cls,
             model_name_or_path,
+            pooling='cls',
             **hf_kwargs,
     ):
         # load local
@@ -240,7 +243,8 @@ class EncoderModel(nn.Module):
             lm_q=lm_q,
             lm_p=lm_p,
             pooler=pooler,
-            untie_encoder=untie_encoder
+            untie_encoder=untie_encoder,
+            pooling=pooling
         )
         return model
 

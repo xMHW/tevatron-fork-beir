@@ -1,8 +1,10 @@
+import ast
 import random
 from dataclasses import dataclass
-from typing import List, Tuple
+from typing import List, Tuple, Dict
 
 import datasets
+import pyarrow
 from datasets import load_dataset
 from torch.utils.data import Dataset
 from transformers import PreTrainedTokenizer, BatchEncoding, DataCollatorWithPadding
@@ -80,7 +82,8 @@ class HFQueryDataset:
             data_files = {data_args.dataset_split: data_files}
         self.dataset = load_dataset(data_args.dataset_name,
                                     data_args.dataset_language,
-                                    data_files=data_files, cache_dir=cache_dir, use_auth_token=True)[data_args.dataset_split]
+                                    data_files=data_files, cache_dir=cache_dir)[data_args.dataset_split]
+                                    # data_files=data_files, cache_dir=cache_dir, use_auth_token=True)[data_args.dataset_split]
         self.preprocessor = QueryPreProcessor
         self.tokenizer = tokenizer
         self.q_max_len = data_args.q_max_len
@@ -96,6 +99,28 @@ class HFQueryDataset:
                 remove_columns=self.dataset.column_names,
                 desc="Running tokenization",
             )
+        return self.dataset
+
+
+class CustomQueryDataset:
+    def __init__(self, tokenizer: PreTrainedTokenizer, data_args: DataArguments, cache_dir: str):
+        self.dataset = data_args.custom_query_df
+        self.preprocessor = QueryPreProcessor
+        self.tokenizer = tokenizer
+        self.q_max_len = data_args.q_max_len
+        self.proc_num = data_args.dataset_proc_num
+
+    def process(self, shard_num=1, shard_idx=0):
+        self.dataset = self.dataset.shard(shard_num, shard_idx)
+        if self.preprocessor is not None:
+            self.dataset = self.dataset.map(
+                self.preprocessor(self.tokenizer, self.q_max_len),
+                batched=False,
+                num_proc=self.proc_num,
+                remove_columns=self.dataset.column_names,
+                desc="Running tokenization",
+            )
+                            # .remove_columns(["query_id", "query"]))
         return self.dataset
 
 
@@ -121,7 +146,8 @@ class HFCorpusDataset:
             data_files = {data_args.dataset_split: data_files}
         self.dataset = load_dataset(data_args.dataset_name,
                                     data_args.dataset_language,
-                                    data_files=data_files, cache_dir=cache_dir, use_auth_token=True)[data_args.dataset_split]
+                                    data_files=data_files, cache_dir=cache_dir, trust_remote_code=True)[data_args.dataset_split]
+                                    # data_files=data_files, cache_dir=cache_dir, use_auth_token=True)[data_args.dataset_split]
         script_prefix = data_args.dataset_name
         if script_prefix.endswith('-corpus'):
             script_prefix = script_prefix[:-7]
@@ -144,15 +170,41 @@ class HFCorpusDataset:
         return self.dataset
 
 
+class CustomCorpusDataset:
+    def __init__(self, tokenizer: PreTrainedTokenizer, data_args: DataArguments, cache_dir: str):
+        self.dataset = data_args.custom_corpus_df
+        self.preprocessor = CorpusPreProcessor
+        self.tokenizer = tokenizer
+        self.p_max_len = data_args.p_max_len
+        self.proc_num = data_args.dataset_proc_num
+        self.separator = getattr(self.tokenizer, data_args.passage_field_separator, data_args.passage_field_separator)
+    def process(self, shard_num=1, shard_idx=0):
+        self.dataset = self.dataset.shard(shard_num, shard_idx)
+        if self.preprocessor is not None:
+            self.dataset = self.dataset.map(
+                self.preprocessor(self.tokenizer, self.p_max_len, self.separator, "content"),
+                batched=False,
+                num_proc=self.proc_num,
+                remove_columns=self.dataset.column_names,
+                desc="Running tokenization",
+            )
+            # .remove_columns(["docid", "title"])
+        return self.dataset
+
+
 class CorpusPreProcessor:
-    def __init__(self, tokenizer, text_max_length=256, separator=' '):
+    def __init__(self, tokenizer, text_max_length=256, separator=' ', field='text'):
         self.tokenizer = tokenizer
         self.text_max_length = text_max_length
         self.separator = separator
+        if field == 'content':
+            self.text_converter = lambda x: x["content"]
+        else:
+            self.text_converter = lambda x: x["title"] + self.separator + x["text"] if 'title' in x else x["text"]
 
     def __call__(self, example):
         docid = example['docid']
-        text = example['title'] + self.separator + example['text'] if 'title' in example else example['text']
+        text = self.text_converter(example)
         text = self.tokenizer.encode('passage: ' + text,
                                      add_special_tokens=False,
                                      max_length=self.text_max_length-3,

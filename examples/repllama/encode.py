@@ -37,9 +37,6 @@ def main():
         data_args: DataArguments
         training_args: TrainingArguments
 
-    if training_args.local_rank > 0 or training_args.n_gpu > 1:
-        raise NotImplementedError('Multi-GPU encoding is not supported.')
-
     # Setup logging
     logging.basicConfig(
         format="%(asctime)s - %(levelname)s - %(name)s -   %(message)s",
@@ -84,7 +81,7 @@ def main():
     )
     encoded = []
     lookup_indices = []
-    model = model.to(training_args.device)
+    # model = model.to(training_args.device)
     model.eval()
 
     for (batch_ids, batch) in tqdm(encode_loader):

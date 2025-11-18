@@ -33,8 +33,8 @@ class QueryPreProcessor:
         self.query_max_length = query_max_length
 
     def __call__(self, example):
-        query_id = example['query_id']
-        query = self.tokenizer.encode(example['query'],
+        query_id = example['query_id'] if 'query_id' in example else example['_id']
+        query = self.tokenizer.encode(example['query'] if 'query' in example else example['text'],
                                       add_special_tokens=False,
                                       max_length=self.query_max_length,
                                       truncation=True)
@@ -48,7 +48,7 @@ class CorpusPreProcessor:
         self.separator = separator
 
     def __call__(self, example):
-        docid = example['docid']
+        docid = example['docid'] if 'docid' in example else example['_id']
         text = example['title'] + self.separator + example['text'] if 'title' in example else example['text']
         text = self.tokenizer.encode(text,
                                      add_special_tokens=False,
